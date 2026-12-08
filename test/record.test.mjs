@@ -228,6 +228,7 @@ test("redact replaces token-shaped strings", () => {
     assert.ok(out.startsWith("use ") && out.endsWith(" now"), `${kind}: ${out}`);
   }
   assert.equal(redact(`token ${fake.ghp}`), "token [redacted]");
+  assert.equal(redact(`clone ${fake.urlPass}`), "clone https://me:[redacted]@git.example.com/x.git");
   assert.equal(redact(`curl -H "Authorization: ${fake.bearer}"`), 'curl -H "Authorization: Bearer [redacted]"');
 });
 
