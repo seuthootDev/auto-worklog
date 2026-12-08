@@ -211,6 +211,9 @@ const fake = {
   pat: "github_pat_" + "11AB".repeat(6) + "_" + "cd34".repeat(14),
   sk: "sk-" + "proj-" + "Ab1".repeat(16),
   akia: "AKIA" + "ABCD2345EFGH6789",
+  asia: "ASIA" + "QWERTYUIOPASDFGH",
+  glpat: "glpat-" + "AbCdEf1234".repeat(2),
+  urlPass: "https://me:" + "hunter2pass" + "@git.example.com/x.git",
   slack: "xoxb-" + "1234567890-" + "abcDEF123456",
   bearer: "Bearer " + "eyJhbGciOi.payload.sig",
   hex: "0123456789abcdef".repeat(2),
@@ -225,6 +228,7 @@ test("redact replaces token-shaped strings", () => {
     assert.ok(out.startsWith("use ") && out.endsWith(" now"), `${kind}: ${out}`);
   }
   assert.equal(redact(`token ${fake.ghp}`), "token [redacted]");
+  assert.equal(redact(`clone ${fake.urlPass}`), "clone https://me:[redacted]@git.example.com/x.git");
   assert.equal(redact(`curl -H "Authorization: ${fake.bearer}"`), 'curl -H "Authorization: Bearer [redacted]"');
 });
 
@@ -236,6 +240,8 @@ test("redact leaves ordinary prompt text alone", () => {
     "rename my-very-long-kebab-case-project-name-for-2026",
     "commit abc1234 broke the build",
     "ask the skeptic about sk-learn",
+    "git clone git@github.com:owner/repo.git",
+    "ssh me@host",
   ]) {
     assert.equal(redact(s), s);
   }
