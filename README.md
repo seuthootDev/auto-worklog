@@ -58,7 +58,7 @@ This plugin reads your session data, so here is exactly what it does.
 - It stores:
   - the session start and end times;
   - the session title (an AI-generated summary of the session; not stored with the opt-out below);
-  - the first line of each of your prompts (up to 200 characters, at most 30 per session; not stored with the opt-out below). Token-shaped strings in prompt lines and titles (GitHub, `sk-`, AWS and Slack tokens, `Bearer` values, long hex or base64 runs) are replaced with `[redacted]` before writing; this is a best-effort filter, not a guarantee;
+  - the first line of each of your prompts (up to 200 characters, at most 30 per session; not stored with the opt-out below). Token-shaped strings in prompt lines and titles (GitHub, `sk-`, AWS, GitLab and Slack tokens, `Bearer` values, passwords in URLs, long hex or base64 runs) are replaced with `[redacted]` before writing; this is a best-effort filter, not a guarantee;
   - for each repo: the origin URL as its id, the repo name, the local path and the branch;
   - the files edited or written by Claude's tools, as repo-relative paths;
   - the commits made during the session, with short hash and subject (read with local `git`);
