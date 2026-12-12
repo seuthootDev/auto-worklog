@@ -78,7 +78,9 @@ export function commitsBetween(root, startIso, endIso, opts = {}) {
   try {
     const out = git(
       root,
-      ["log", `--since=${startIso}`, `--until=${endIso}`, "--format=%h%x09%s"],
+      // --branches, not --all: walk every local branch (a session may end on
+      // another one) without pulling in remote-tracking branches.
+      ["log", "--branches", `--since=${startIso}`, `--until=${endIso}`, "--format=%h%x09%s"],
       opts,
     );
     return out

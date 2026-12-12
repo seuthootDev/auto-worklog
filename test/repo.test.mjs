@@ -118,6 +118,23 @@ test("commitsBetween returns commits inside the window", { skip: gitSkip }, () =
   assert.deepEqual(old, []);
 });
 
+test("commitsBetween includes commits from other local branches", { skip: gitSkip }, () => {
+  const repo = tmp();
+  git(repo, "init", "-q");
+  fs.writeFileSync(path.join(repo, "f"), "1");
+  git(repo, "add", ".");
+  git(repo, "commit", "-q", "-m", "init");
+  const start = new Date(Date.now() - 60000).toISOString();
+  const end = new Date(Date.now() + 60000).toISOString();
+  git(repo, "checkout", "-q", "-b", "feat");
+  git(repo, "commit", "-q", "--allow-empty", "-m", "feat: session work on a branch");
+  git(repo, "checkout", "-q", "-");
+  const subjects = commitsBetween(repo, start, end).map((c) => c.subject);
+  assert.ok(subjects.includes("feat: session work on a branch"), subjects.join(", "));
+  // History shared by two branches is listed once, not once per branch.
+  assert.equal(subjects.filter((s) => s === "init").length, 1);
+});
+
 test("commitsBetween returns [] when git is not in PATH", { skip: gitSkip }, () => {
   const dir = tmp();
   git(dir, "init", "-q");
