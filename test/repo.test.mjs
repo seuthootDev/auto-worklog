@@ -129,3 +129,37 @@ test("commitsBetween returns [] when git is not in PATH", { skip: gitSkip }, () 
   });
   assert.deepEqual(out, []);
 });
+
+test("commitsBetween walks local branches once and ignores remote-only commits", { skip: gitSkip }, (t) => {
+  const repo = tmp();
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  git(repo, "init", "-q", "-b", "initial");
+  git(repo, "commit", "-qm", "shared base", "--allow-empty");
+  git(repo, "checkout", "-qb", "feature");
+  git(repo, "commit", "-qm", "feature work", "--allow-empty");
+  git(repo, "checkout", "-qb", "remote-fixture", "initial");
+  git(repo, "commit", "-qm", "remote-only work", "--allow-empty");
+  const remote = git(repo, "rev-parse", "HEAD").toString().trim();
+  git(repo, "update-ref", "refs/remotes/origin/remote-fixture", remote);
+  git(repo, "checkout", "-q", "initial");
+  git(repo, "branch", "-D", "remote-fixture");
+
+  const start = new Date(Date.now() - 60000).toISOString();
+  const end = new Date(Date.now() + 60000).toISOString();
+  const subjects = commitsBetween(repo, start, end).map(({ subject }) => subject);
+  assert.deepEqual(subjects.sort(), ["feature work", "shared base"]);
+});
+
+test("commitsBetween still includes the checked-out detached commit", { skip: gitSkip }, (t) => {
+  const repo = tmp();
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  git(repo, "init", "-q");
+  git(repo, "commit", "-qm", "base", "--allow-empty");
+  git(repo, "checkout", "-q", "--detach");
+  git(repo, "commit", "-qm", "detached work", "--allow-empty");
+
+  const start = new Date(Date.now() - 60000).toISOString();
+  const end = new Date(Date.now() + 60000).toISOString();
+  const subjects = commitsBetween(repo, start, end).map(({ subject }) => subject);
+  assert.deepEqual(subjects.sort(), ["base", "detached work"]);
+});

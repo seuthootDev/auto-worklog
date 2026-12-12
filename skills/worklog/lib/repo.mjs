@@ -78,7 +78,7 @@ export function commitsBetween(root, startIso, endIso, opts = {}) {
   try {
     const out = git(
       root,
-      ["log", `--since=${startIso}`, `--until=${endIso}`, "--format=%h%x09%s"],
+      ["log", "--branches", `--since=${startIso}`, `--until=${endIso}`, "--format=%h%x09%s", "HEAD"],
       opts,
     );
     return out
