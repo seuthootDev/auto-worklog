@@ -5,12 +5,18 @@ import { projectFor } from "./config.mjs";
 import { rawDir, localDate } from "./paths.mjs";
 import { redact } from "./redact.mjs";
 
+// A quoted or bare path argument.
+const PATH_ARG = String.raw`(?:"([^"]*)"|'([^']*)'|([^\s&;|]+))`;
+// git's global options before the subcommand: -C <dir>, -c <name=value>, flags.
+const GIT_OPTS = String.raw`(?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|[^\s&;|]+)|-c\s+[^\s&;|]+|--?[\w-]+(?:=[^\s&;|]+)?))*`;
+
+// [kind, pattern, stored text]. The text is fixed so no argument is ever kept.
 const KINDS = [
-  ["pr-create", /\bgh\s+pr\s+create\b/],
-  ["pr-merge", /\bgh\s+pr\s+merge\b/],
-  ["push", /\bgit\s+push\b/],
-  ["publish", /\bnpm\s+publish\b/],
-  ["issue-create", /\bgh\s+issue\s+create\b/],
+  ["pr-create", /\bgh\s+pr\s+create\b/, "gh pr create"],
+  ["pr-merge", /\bgh\s+pr\s+merge\b/, "gh pr merge"],
+  ["push", new RegExp(String.raw`\bgit${GIT_OPTS}\s+push\b`), "git push"],
+  ["publish", /\bnpm\s+publish\b/, "npm publish"],
+  ["issue-create", /\bgh\s+issue\s+create\b/, "gh issue create"],
 ];
 
 // Returns the directory a command cd's into first, or null.
@@ -20,6 +26,16 @@ function cdTarget(command, cwd) {
   const target = m[1] ?? m[2] ?? m[3];
   if (!target) return null;
   return path.resolve(cwd || process.cwd(), target);
+}
+
+// Returns the directory a command works in: `git -C <dir>` (resolved against a
+// leading cd, like the shell would), else the leading cd target, else null.
+function commandDir(command, cwd) {
+  const base = cdTarget(command, cwd);
+  const m = new RegExp(String.raw`\bgit(?:\s+(?:-c\s+[^\s&;|]+|--?[\w-]+(?:=[^\s&;|]+)?))*?\s+-C\s+${PATH_ARG}`).exec(command);
+  const target = m ? m[1] ?? m[2] ?? m[3] : null;
+  if (!target) return base;
+  return path.resolve(base || cwd || process.cwd(), target);
 }
 
 function repoRootOf(p) {
@@ -38,7 +54,7 @@ export function reposTouched(parsed) {
   if (parsed.cwd) add(repoRootOf(parsed.cwd));
   for (const f of parsed.editedFiles ?? []) add(repoRootOf(path.resolve(parsed.cwd || ".", f)));
   for (const c of parsed.bashCommands ?? []) {
-    const t = cdTarget(c, parsed.cwd);
+    const t = commandDir(c, parsed.cwd);
     if (t) add(repoRootOf(t));
   }
   return [...seen.values()];
@@ -47,10 +63,8 @@ export function reposTouched(parsed) {
 export function milestones(commands, prLinks) {
   const out = [];
   for (const cmd of commands ?? []) {
-    for (const [kind, re] of KINDS) {
-      const m = re.exec(cmd);
-      if (!m) continue;
-      out.push({ kind, text: m[0].replace(/\s+/g, " ") });
+    for (const [kind, re, text] of KINDS) {
+      if (re.test(cmd)) out.push({ kind, text });
     }
   }
   for (const l of prLinks ?? []) {
@@ -99,7 +113,7 @@ export function buildRecords(parsed, sessionId, cfg, nowIso, opts = {}) {
   for (const cmd of parsed.bashCommands ?? []) {
     const ms = milestones([cmd], []);
     if (!ms.length) continue;
-    const t = cdTarget(cmd, parsed.cwd);
+    const t = commandDir(cmd, parsed.cwd);
     const root = t ? repoRootOf(t) : null;
     const e = root ? entryFor(root) : fallback;
     if (e) e.milestones.push(...ms);
