@@ -61,7 +61,8 @@ This plugin reads your session data, so here is exactly what it does.
   - the first line of each of your prompts (up to 200 characters, at most 30 per session; not stored with the opt-out below). Token-shaped strings in prompt lines and titles (GitHub, `sk-`, AWS, GitLab and Slack tokens, `Bearer` values, passwords in URLs, long hex or base64 runs) are replaced with `[redacted]` before writing; this is a best-effort filter, not a guarantee;
   - for each repo: the origin URL as its id, the repo name, the local path and the branch;
   - the files edited or written by Claude's tools, as repo-relative paths;
-  - the commits made during the session, with short hash and subject (read with local `git`);
+  - commits in the session time window reachable from local branches or the checked-out commit,
+    with short hash and subject (read with local `git`; remote-only commits are excluded);
   - milestone command names only (`gh pr create`, `gh pr merge`, `git push`, `npm publish`, `gh issue create`), never their arguments;
   - PR numbers and URLs.
 - It records other repos the session touched, split per project.
