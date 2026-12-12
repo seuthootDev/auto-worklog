@@ -64,6 +64,17 @@ test("milestones never contain command arguments", () => {
   assert.equal(json.includes("123456"), false);
 });
 
+test("milestones sees git push after git's global options", () => {
+  assert.deepEqual(milestones(["git -C ../api push"], []), [{ kind: "push", text: "git push" }]);
+  assert.deepEqual(milestones(["git -c user.email=a@b push origin main"], []), [
+    { kind: "push", text: "git push" },
+  ]);
+  assert.deepEqual(milestones(['git --no-pager -C "my dir" push -u origin x'], []), [
+    { kind: "push", text: "git push" },
+  ]);
+  assert.deepEqual(milestones(["git -C ../api status", "git log --grep push"], []), []);
+});
+
 test("reposTouched covers cwd, edited files and cd targets", () => {
   const a = makeRepo();
   const b = makeRepo();
@@ -85,6 +96,22 @@ test("reposTouched resolves relative cd and quoted paths with spaces", () => {
   fs.mkdirSync(sub);
   const parsed = { cwd: sub, editedFiles: [], bashCommands: ['cd "../my dir" && ls'], prLinks: [] };
   assert.deepEqual(reposTouched(parsed).map(normalizePath), [normalizePath(a)]);
+});
+
+test("reposTouched includes the repo named by git -C", () => {
+  const a = makeRepo();
+  const b = makeRepo();
+  const c = makeRepo();
+  const sub = path.join(c, "my dir");
+  fs.mkdirSync(sub);
+  const parsed = {
+    cwd: a,
+    editedFiles: [],
+    bashCommands: [`git -C ${path.relative(a, b)} push`, `cd "${c}" && git -C "my dir" push`],
+    prLinks: [],
+  };
+  const roots = reposTouched(parsed).map(normalizePath).sort();
+  assert.deepEqual(roots, [a, b, c].map(normalizePath).sort());
 });
 
 test("reposTouched is empty outside repos", () => {
@@ -128,6 +155,31 @@ test("buildRecords splits two repos into two projects", () => {
     assert.equal(r.title, "T");
   }
   assert.equal(JSON.stringify(recs).includes("--title"), false);
+});
+
+test("buildRecords files a git -C push under the -C repo", () => {
+  const a = makeRepo("git@github.com:Own/alpha.git");
+  const b = makeRepo("git@github.com:Own/beta.git");
+  const cfg = {
+    version: 1,
+    capturePrompts: true,
+    projects: { "github.com/own/alpha": "p1", "github.com/own/beta": "p2" },
+  };
+  const parsed = {
+    title: "T",
+    start: "2026-12-01T09:00:00.000Z",
+    end: "2026-12-01T10:00:00.000Z",
+    cwd: a,
+    prompts: [],
+    editedFiles: [],
+    bashCommands: [`git -C "${b}" push origin main`],
+    prLinks: [],
+  };
+  const recs = buildRecords(parsed, "s", cfg, "2026-12-01T10:00:00.000Z");
+  const r1 = recs.find((r) => r.project === "p1");
+  const r2 = recs.find((r) => r.project === "p2");
+  assert.deepEqual(r1.repos[0].milestones, []);
+  assert.deepEqual(r2.repos[0].milestones, [{ kind: "push", text: "git push" }]);
 });
 
 test("buildRecords: no remote and no commits still gives a record", () => {
