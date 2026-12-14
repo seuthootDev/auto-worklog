@@ -182,6 +182,67 @@ test("buildRecords files a git -C push under the -C repo", () => {
   assert.deepEqual(r2.repos[0].milestones, [{ kind: "push", text: "git push" }]);
 });
 
+// A temp repo under the home directory, addressed as ~/<name> the way a shell
+// would after expanding the tilde.
+function makeHomeRepo() {
+  const home = os.homedir();
+  const repo = fs.mkdtempSync(path.join(home, "aw-target-"));
+  try {
+    git(repo, "init", "-q");
+    git(repo, "remote", "add", "origin", "git@github.com:me/target.git");
+  } catch (error) {
+    fs.rmSync(repo, { recursive: true, force: true });
+    throw error;
+  }
+  const tilde = "~/" + path.relative(home, repo).split(path.sep).join("/");
+  return { repo, tilde, cleanup: () => fs.rmSync(repo, { recursive: true, force: true }) };
+}
+
+function homeRepoSession(other, command) {
+  return {
+    title: "T",
+    start: "2026-12-01T09:00:00.000Z",
+    end: "2026-12-01T10:00:00.000Z",
+    cwd: other,
+    prompts: [],
+    editedFiles: [],
+    bashCommands: [command],
+    prLinks: [],
+  };
+}
+
+test("cd ~/<repo> is resolved to the home repo, not a ~ folder in cwd", () => {
+  const { repo, tilde, cleanup } = makeHomeRepo();
+  const other = makeRepo("git@github.com:me/other.git");
+  try {
+    const parsed = homeRepoSession(other, `cd ${tilde} && git push`);
+    const roots = reposTouched(parsed).map(normalizePath).sort();
+    assert.deepEqual(roots, [other, repo].map(normalizePath).sort());
+    const recs = buildRecords(parsed, "s", { version: 1, capturePrompts: true, projects: {} }, parsed.end);
+    const entry = recs.flatMap((r) => r.repos).find((e) => normalizePath(e.root) === normalizePath(repo));
+    assert.ok(entry, "the home repo is recorded");
+    assert.deepEqual(entry.milestones, [{ kind: "push", text: "git push" }]);
+  } finally {
+    cleanup();
+  }
+});
+
+test("git -C ~/<repo> is resolved to the home repo, not a ~ folder in cwd", () => {
+  const { repo, tilde, cleanup } = makeHomeRepo();
+  const other = makeRepo("git@github.com:me/other.git");
+  try {
+    const parsed = homeRepoSession(other, `git -C ${tilde} push`);
+    const roots = reposTouched(parsed).map(normalizePath).sort();
+    assert.deepEqual(roots, [other, repo].map(normalizePath).sort());
+    const recs = buildRecords(parsed, "s", { version: 1, capturePrompts: true, projects: {} }, parsed.end);
+    const entry = recs.flatMap((r) => r.repos).find((e) => normalizePath(e.root) === normalizePath(repo));
+    assert.ok(entry, "the home repo is recorded");
+    assert.deepEqual(entry.milestones, [{ kind: "push", text: "git push" }]);
+  } finally {
+    cleanup();
+  }
+});
+
 test("buildRecords: no remote and no commits still gives a record", () => {
   const a = makeRepo();
   const parsed = {

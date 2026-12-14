@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { findRepoRoot, repoInfo, commitsBetween, normalizePath } from "./repo.mjs";
 import { projectFor } from "./config.mjs";
@@ -9,6 +10,17 @@ import { redact } from "./redact.mjs";
 const PATH_ARG = String.raw`(?:"([^"]*)"|'([^']*)'|([^\s&;|]+))`;
 // git's global options before the subcommand: -C <dir>, -c <name=value>, flags.
 const GIT_OPTS = String.raw`(?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|[^\s&;|]+)|-c\s+[^\s&;|]+|--?[\w-]+(?:=[^\s&;|]+)?))*`;
+
+// Expands a leading ~ like a shell does: a bare ~ or ~/... (and ~\... on
+// Windows) becomes the home directory. ~user/... and a ~ inside the path are
+// left alone.
+function expandHome(target) {
+  if (target === "~") return os.homedir();
+  if (target.startsWith("~/") || (process.platform === "win32" && target.startsWith("~\\"))) {
+    return path.join(os.homedir(), target.slice(2));
+  }
+  return target;
+}
 
 // [kind, pattern, stored text]. The text is fixed so no argument is ever kept.
 const KINDS = [
@@ -25,7 +37,7 @@ function cdTarget(command, cwd) {
   if (!m) return null;
   const target = m[1] ?? m[2] ?? m[3];
   if (!target) return null;
-  return path.resolve(cwd || process.cwd(), target);
+  return path.resolve(cwd || process.cwd(), expandHome(target));
 }
 
 // Returns the directory a command works in: `git -C <dir>` (resolved against a
@@ -35,7 +47,7 @@ function commandDir(command, cwd) {
   const m = new RegExp(String.raw`\bgit(?:\s+(?:-c\s+[^\s&;|]+|--?[\w-]+(?:=[^\s&;|]+)?))*?\s+-C\s+${PATH_ARG}`).exec(command);
   const target = m ? m[1] ?? m[2] ?? m[3] : null;
   if (!target) return base;
-  return path.resolve(base || cwd || process.cwd(), target);
+  return path.resolve(base || cwd || process.cwd(), expandHome(target));
 }
 
 function repoRootOf(p) {
