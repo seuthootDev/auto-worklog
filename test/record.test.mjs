@@ -182,6 +182,79 @@ test("buildRecords files a git -C push under the -C repo", () => {
   assert.deepEqual(r2.repos[0].milestones, [{ kind: "push", text: "git push" }]);
 });
 
+function homeRepo(remote) {
+  const dir = fs.mkdtempSync(path.join(os.homedir(), "aw-tilde-"));
+  const repo = fs.realpathSync(dir);
+  git(repo, "init", "-q");
+  git(repo, "remote", "add", "origin", remote);
+  return repo;
+}
+
+for (const [label, cmd] of [
+  ["cd ~/repo", (name) => `cd ~/${name} && git push`],
+  ["git -C ~/repo", (name) => `git -C ~/${name} push`],
+  ["cd ~ then git -C relative", (name) => `cd ~ && git -C ${name} push`],
+]) {
+  test(`${label} is expanded to the home directory`, () => {
+    const a = makeRepo("git@github.com:Own/alpha.git");
+    const b = homeRepo("git@github.com:Own/beta.git");
+    try {
+      const parsed = {
+        title: "T",
+        start: "2026-12-01T09:00:00.000Z",
+        end: "2026-12-01T10:00:00.000Z",
+        cwd: a,
+        prompts: [],
+        editedFiles: [],
+        bashCommands: [cmd(path.basename(b))],
+        prLinks: [],
+      };
+      assert.deepEqual(reposTouched(parsed).map(normalizePath), [a, b].map(normalizePath));
+      const cfg = {
+        version: 1,
+        capturePrompts: true,
+        projects: { "github.com/own/alpha": "p1", "github.com/own/beta": "p2" },
+      };
+      const recs = buildRecords(parsed, "s", cfg, parsed.end);
+      assert.deepEqual(recs.find((r) => r.project === "p1").repos[0].milestones, []);
+      assert.deepEqual(recs.find((r) => r.project === "p2").repos[0].milestones, [
+        { kind: "push", text: "git push" },
+      ]);
+    } finally {
+      fs.rmSync(b, { recursive: true, force: true });
+    }
+  });
+}
+
+test("~\\<repo> is expanded on Windows only", () => {
+  const a = makeRepo("git@github.com:Own/alpha.git");
+  const b = homeRepo("git@github.com:Own/beta.git");
+  try {
+    const name = path.basename(b);
+    const parsed = {
+      cwd: a,
+      editedFiles: [],
+      bashCommands: [`cd ~\\${name} && git push`, `git -C ~\\${name} push`],
+      prLinks: [],
+    };
+    const expected = process.platform === "win32" ? [a, b] : [a];
+    assert.deepEqual(reposTouched(parsed).map(normalizePath), expected.map(normalizePath));
+  } finally {
+    fs.rmSync(b, { recursive: true, force: true });
+  }
+});
+
+test("a ~user path or a mid-path ~ is not expanded", () => {
+  const a = makeRepo("git@github.com:Own/alpha.git");
+  const parsed = {
+    cwd: a,
+    editedFiles: [],
+    bashCommands: ["cd ~someone/x && git push", "cd foo/~/bar && git push"],
+    prLinks: [],
+  };
+  assert.deepEqual(reposTouched(parsed).map(normalizePath), [normalizePath(a)]);
+});
+
 test("buildRecords: no remote and no commits still gives a record", () => {
   const a = makeRepo();
   const parsed = {
